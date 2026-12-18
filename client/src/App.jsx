@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { LandingPage } from './components/landing/LandingPage';
 import { Sidebar } from './components/layout/Sidebar';
 import { TopNav } from './components/layout/TopNav';
 import { AiTutorSection } from './components/sections/AiTutorSection';
@@ -24,6 +25,7 @@ const INITIAL_EXTRACTION_STATE = {
 };
 
 export default function App() {
+  const [showLanding, setShowLanding] = useState(true);
   const [activeSection, setActiveSection] = useState('dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [studyDocument, setStudyDocument] = useState(null);
@@ -52,7 +54,19 @@ export default function App() {
   const handleLaunchTutorPreset = (language, difficulty) => {
     setTutorLanguage(language);
     setTutorDifficulty(difficulty);
+    setShowLanding(false);
     setActiveSection('ai-tutor');
+  };
+
+  const handleEnterWorkspace = (sectionId = 'dashboard') => {
+    setActiveSection(sectionId);
+    setShowLanding(false);
+    setSidebarOpen(false);
+  };
+
+  const handleReturnHome = () => {
+    setShowLanding(true);
+    setSidebarOpen(false);
   };
 
   const runIndexing = async (extractedDoc, signal) => {
@@ -283,11 +297,22 @@ export default function App() {
     }
   };
 
+  if (showLanding) {
+    return (
+      <LandingPage
+        onEnterWorkspace={handleEnterWorkspace}
+        studyDocument={studyDocument}
+        quizzesAttempted={progressSummary.quizzesAttempted}
+      />
+    );
+  }
+
   return (
     <div className="app-shell">
       <Sidebar
         activeSection={activeSection}
         onSelectSection={setActiveSection}
+        onReturnHome={handleReturnHome}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
@@ -298,6 +323,7 @@ export default function App() {
           tutorLanguage={tutorLanguage}
           onOpenSidebar={() => setSidebarOpen(true)}
           onOpenTutor={() => setActiveSection('ai-tutor')}
+          onReturnHome={handleReturnHome}
         />
 
         <main className="main-content">{renderSection()}</main>

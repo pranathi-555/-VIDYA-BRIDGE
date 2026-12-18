@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Bot,
   FileText,
   Info,
   Languages,
@@ -13,6 +14,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Square,
+  User,
   Volume2,
   XCircle,
 } from 'lucide-react';
@@ -348,12 +350,19 @@ export function AiTutorSection({
 
       const durationSeconds = ((data.clientDurationMs || 0) / 1000).toFixed(1);
 
+      const retrievedPages =
+        data.documentUsed && Array.isArray(data.retrieval?.chunks)
+          ? data.retrieval.chunks.map((c) => c.pageLabel).filter(Boolean)
+          : [];
+
       onMessagesChange((prev) => [
         ...prev,
         {
           id: `assistant-${Date.now()}`,
           role: 'assistant',
           text: data.answer,
+          citations: retrievedPages,
+          sourceLabel,
           meta: `Gemini AI (${data.model}) · ${data.language} · ${data.level} · ${sourceLabel} · ${durationSeconds}s · ${replyTime}`,
         },
       ]);
@@ -464,107 +473,97 @@ export function AiTutorSection({
         </div>
       )}
 
-      <Card>
-        <div className="tutor-controls">
-          <div className="control-group">
-            <span className="control-label">
-              <Languages
-                size={15}
-                style={{ verticalAlign: 'text-bottom', marginRight: 6 }}
-                aria-hidden="true"
-              />
-              Language:
-            </span>
-            <div className="segmented" role="group" aria-label="Tutor language">
-              {LANGUAGES.map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  className={`segmented-btn ${
-                    language === item.value ? 'active' : ''
-                  }`}
-                  onClick={() => onChangeLanguage(item.value)}
-                  aria-pressed={language === item.value}
-                  disabled={isLoading}
-                >
-                  {item.label}
-                </button>
-              ))}
+      <Card padded={false} className="tutor-card">
+        <div className="tutor-toolbar">
+          <div className="tutor-controls">
+            <div className="control-group">
+              <span className="control-label">
+                <Languages
+                  size={15}
+                  style={{ verticalAlign: 'text-bottom', marginRight: 6 }}
+                  aria-hidden="true"
+                />
+                Language:
+              </span>
+              <div className="segmented" role="group" aria-label="Tutor language">
+                {LANGUAGES.map((item) => (
+                  <button
+                    key={item.value}
+                    type="button"
+                    className={`segmented-btn ${
+                      language === item.value ? 'active' : ''
+                    }`}
+                    onClick={() => onChangeLanguage(item.value)}
+                    aria-pressed={language === item.value}
+                    disabled={isLoading}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="control-group">
+              <span className="control-label">
+                <SlidersHorizontal
+                  size={15}
+                  style={{ verticalAlign: 'text-bottom', marginRight: 6 }}
+                  aria-hidden="true"
+                />
+                Difficulty:
+              </span>
+              <div className="segmented" role="group" aria-label="Difficulty level">
+                {DIFFICULTIES.map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    className={`segmented-btn ${difficulty === level ? 'active' : ''}`}
+                    onClick={() => onChangeDifficulty(level)}
+                    aria-pressed={difficulty === level}
+                    disabled={isLoading}
+                  >
+                    {level}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div className="control-group">
-            <span className="control-label">
-              <SlidersHorizontal
-                size={15}
-                style={{ verticalAlign: 'text-bottom', marginRight: 6 }}
-                aria-hidden="true"
-              />
-              Difficulty:
-            </span>
-            <div className="segmented" role="group" aria-label="Difficulty level">
-              {DIFFICULTIES.map((level) => (
-                <button
-                  key={level}
-                  type="button"
-                  className={`segmented-btn ${difficulty === level ? 'active' : ''}`}
-                  onClick={() => onChangeDifficulty(level)}
-                  aria-pressed={difficulty === level}
-                  disabled={isLoading}
-                >
-                  {level}
-                </button>
-              ))}
+          {studyDocument && studyDocument.hasSelectableText ? (
+            <div className="tutor-context-bar">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <Badge variant={usePdfContext ? 'accent' : 'neutral'}>
+                  <FileText size={13} aria-hidden="true" />
+                  <span>
+                    {usePdfContext ? 'Active PDF Context' : 'PDF Context Paused'}:{' '}
+                    {studyDocument.fileName} ({studyDocument.totalPages.toLocaleString()}{' '}
+                    {studyDocument.totalPages === 1 ? 'page' : 'pages'})
+                  </span>
+                </Badge>
+                {activeRetrievalLabel ? (
+                  <Badge variant="violet">{activeRetrievalLabel}</Badge>
+                ) : null}
+              </div>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: '6px 12px', fontSize: '0.82rem' }}
+                onClick={() => setUsePdfContext((prev) => !prev)}
+                disabled={isLoading}
+                aria-pressed={usePdfContext}
+              >
+                {usePdfContext ? 'Use PDF: On' : 'Use PDF: Off'}
+              </button>
             </div>
-          </div>
+          ) : null}
         </div>
-
-        {studyDocument && studyDocument.hasSelectableText ? (
-          <div
-            style={{
-              marginTop: 14,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 10,
-              flexWrap: 'wrap',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <Badge variant={usePdfContext ? 'accent' : 'neutral'}>
-                <FileText size={13} aria-hidden="true" />
-                <span>
-                  {usePdfContext ? 'Active PDF Context' : 'PDF Context Paused'}:{' '}
-                  {studyDocument.fileName} ({studyDocument.totalPages.toLocaleString()}{' '}
-                  {studyDocument.totalPages === 1 ? 'page' : 'pages'})
-                </span>
-              </Badge>
-              {activeRetrievalLabel ? (
-                <Badge variant="info">{activeRetrievalLabel}</Badge>
-              ) : null}
-            </div>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ padding: '6px 12px', fontSize: '0.82rem' }}
-              onClick={() => setUsePdfContext((prev) => !prev)}
-              disabled={isLoading}
-              aria-pressed={usePdfContext}
-            >
-              {usePdfContext ? 'Use PDF: On' : 'Use PDF: Off'}
-            </button>
-          </div>
-        ) : null}
 
         <div className="chat-window" aria-live="polite" aria-label="Tutor conversation">
           {messages.length === 0 ? (
             <div className="chat-empty">
-              <MessageSquareText
-                size={30}
-                color="var(--color-primary)"
-                style={{ marginBottom: 10 }}
-                aria-hidden="true"
-              />
+              <div className="chat-empty-icon" aria-hidden="true">
+                <MessageSquareText size={26} />
+              </div>
               <h3>
                 Ready for {language === 'Telugu' ? 'తెలుగు (Telugu)' : 'English'} ·{' '}
                 {difficulty} Mode
@@ -596,105 +595,129 @@ export function AiTutorSection({
               const isPaused = isActiveTts && ttsState.status === 'paused';
 
               return (
-                <div key={msg.id} className={`chat-msg ${msg.role}`}>
-                  <div className="chat-bubble">{msg.text}</div>
-                  {isAssistant ? (
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        flexWrap: 'wrap',
-                        marginTop: 2,
-                      }}
-                    >
-                      {!isActiveTts ? (
-                        <button
-                          type="button"
-                          className="btn btn-secondary"
-                          style={{ padding: '4px 10px', fontSize: '0.78rem' }}
-                          onClick={() => handlePlayAnswer(msg)}
-                          aria-label={`Listen to answer in ${language}`}
-                          title={`Listen in ${language}`}
-                        >
-                          <Volume2 size={14} aria-hidden="true" />
-                          <span>Listen</span>
-                        </button>
-                      ) : (
-                        <>
-                          {isSpeaking ? (
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
-                              style={{ padding: '4px 10px', fontSize: '0.78rem' }}
-                              onClick={handlePauseSpeech}
-                              aria-label="Pause speech playback"
-                              title="Pause"
-                            >
-                              <Pause size={14} aria-hidden="true" />
-                              <span>Pause</span>
-                            </button>
-                          ) : null}
-                          {isPaused ? (
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
-                              style={{ padding: '4px 10px', fontSize: '0.78rem' }}
-                              onClick={handleResumeSpeech}
-                              aria-label="Resume speech playback"
-                              title="Resume"
-                            >
-                              <Play size={14} aria-hidden="true" />
-                              <span>Resume</span>
-                            </button>
-                          ) : null}
+                <div key={msg.id} className={`chat-msg-row ${msg.role}`}>
+                  <div
+                    className={`chat-avatar ${isAssistant ? 'assistant' : 'user'}`}
+                    aria-hidden="true"
+                  >
+                    {isAssistant ? <Bot size={17} /> : <User size={16} />}
+                  </div>
+
+                  <div className={`chat-msg ${msg.role}`}>
+                    <div className="chat-bubble">{msg.text}</div>
+
+                    {isAssistant &&
+                    Array.isArray(msg.citations) &&
+                    msg.citations.length > 0 ? (
+                      <div className="chat-actions-bar">
+                        {msg.citations.map((pageLabel) => (
+                          <Badge key={pageLabel} variant="info">
+                            <FileText size={11} aria-hidden="true" />
+                            <span>{pageLabel}</span>
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {isAssistant ? (
+                      <div className="chat-actions-bar">
+                        {!isActiveTts ? (
                           <button
                             type="button"
-                            className="btn btn-ghost"
-                            style={{ padding: '4px 10px', fontSize: '0.78rem' }}
-                            onClick={stopSpeech}
-                            aria-label="Stop speech playback"
-                            title="Stop"
+                            className="btn btn-secondary"
+                            style={{ padding: '4px 11px', fontSize: '0.78rem' }}
+                            onClick={() => handlePlayAnswer(msg)}
+                            aria-label={`Listen to answer in ${language}`}
+                            title={`Listen in ${language}`}
                           >
-                            <Square size={13} aria-hidden="true" />
-                            <span>Stop</span>
+                            <Volume2 size={14} aria-hidden="true" />
+                            <span>Listen</span>
                           </button>
-                        </>
-                      )}
-                    </div>
-                  ) : null}
-                  <div className="chat-meta">{msg.meta}</div>
+                        ) : (
+                          <>
+                            {isSpeaking ? (
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                style={{ padding: '4px 11px', fontSize: '0.78rem' }}
+                                onClick={handlePauseSpeech}
+                                aria-label="Pause speech playback"
+                                title="Pause"
+                              >
+                                <Pause size={14} aria-hidden="true" />
+                                <span>Pause</span>
+                              </button>
+                            ) : null}
+                            {isPaused ? (
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                style={{ padding: '4px 11px', fontSize: '0.78rem' }}
+                                onClick={handleResumeSpeech}
+                                aria-label="Resume speech playback"
+                                title="Resume"
+                              >
+                                <Play size={14} aria-hidden="true" />
+                                <span>Resume</span>
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              className="btn btn-ghost"
+                              style={{ padding: '4px 11px', fontSize: '0.78rem' }}
+                              onClick={stopSpeech}
+                              aria-label="Stop speech playback"
+                              title="Stop"
+                            >
+                              <Square size={13} aria-hidden="true" />
+                              <span>Stop</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    ) : null}
+                    <div className="chat-meta">{msg.meta}</div>
+                  </div>
                 </div>
               );
             })
           )}
 
           {isLoading ? (
-            <div className="chat-msg assistant" aria-label="Generating AI response">
-              <div className="chat-bubble chat-loading-bubble">
-                <Loader2 size={16} className="spin-icon" aria-hidden="true" />
-                <span>
-                  {language === 'Telugu'
-                    ? `తెలుగులో (${difficulty}) సమాధానం సిద్ధమవుతోంది... (${elapsedSeconds}s)`
-                    : `Generating ${difficulty} explanation in English... (${elapsedSeconds}s)`}
-                </span>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  style={{ padding: '4px 8px', fontSize: '0.8rem' }}
-                  onClick={handleCancel}
-                  aria-label="Cancel AI request"
-                >
-                  <XCircle size={14} aria-hidden="true" />
-                  <span>Cancel</span>
-                </button>
+            <div className="chat-msg-row assistant" aria-label="Generating AI response">
+              <div className="chat-avatar assistant" aria-hidden="true">
+                <Bot size={17} />
+              </div>
+              <div className="chat-msg assistant">
+                <div className="chat-bubble chat-loading-bubble">
+                  <Loader2 size={16} className="spin-icon" aria-hidden="true" />
+                  <span>
+                    {language === 'Telugu'
+                      ? `తెలుగులో (${difficulty}) సమాధానం సిద్ధమవుతోంది... (${elapsedSeconds}s)`
+                      : `Generating ${difficulty} explanation in English... (${elapsedSeconds}s)`}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ padding: '4px 8px', fontSize: '0.8rem' }}
+                    onClick={handleCancel}
+                    aria-label="Cancel AI request"
+                  >
+                    <XCircle size={14} aria-hidden="true" />
+                    <span>Cancel</span>
+                  </button>
+                </div>
               </div>
             </div>
           ) : null}
         </div>
 
         {ttsNotice ? (
-          <div className="notice-banner" style={{ marginBottom: 12 }} role="status">
+          <div
+            className="notice-banner"
+            style={{ margin: '0 22px 12px' }}
+            role="status"
+          >
             <Info size={18} aria-hidden="true" />
             <div>
               <strong>Audio Playback Notice</strong>
@@ -725,41 +748,43 @@ export function AiTutorSection({
           </div>
         ) : null}
 
-        <form className="chat-form" onSubmit={handleSubmit}>
-          <label htmlFor="tutor-question-input" className="sr-only">
-            Ask a learning question
-          </label>
-          <input
-            id="tutor-question-input"
-            type="text"
-            className="chat-input"
-            value={inputText}
-            onChange={(event) => onChangeInputText(event.target.value)}
-            disabled={isLoading}
-            placeholder={
-              language === 'Telugu'
-                ? 'తెలుగులో లేదా ఇంగ్లీష్‌లో మీ ప్రశ్నను ఇక్కడ టైప్ చేయండి...'
-                : 'Type your study question here...'
-            }
-          />
-          <button
-            type="submit"
-            className="btn btn-primary"
-            disabled={!inputText.trim() || isLoading}
-          >
-            {isLoading ? (
-              <>
-                <Loader2 size={16} className="spin-icon" aria-hidden="true" />
-                <span>Sending...</span>
-              </>
-            ) : (
-              <>
-                <Send size={16} aria-hidden="true" />
-                <span>Send</span>
-              </>
-            )}
-          </button>
-        </form>
+        <div className="chat-composer-dock">
+          <form className="chat-form" onSubmit={handleSubmit}>
+            <label htmlFor="tutor-question-input" className="sr-only">
+              Ask a learning question
+            </label>
+            <input
+              id="tutor-question-input"
+              type="text"
+              className="chat-input"
+              value={inputText}
+              onChange={(event) => onChangeInputText(event.target.value)}
+              disabled={isLoading}
+              placeholder={
+                language === 'Telugu'
+                  ? 'తెలుగులో లేదా ఇంగ్లీష్‌లో మీ ప్రశ్నను ఇక్కడ టైప్ చేయండి...'
+                  : 'Ask anything about your study material or topic...'
+              }
+            />
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={!inputText.trim() || isLoading}
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 size={16} className="spin-icon" aria-hidden="true" />
+                  <span>Sending...</span>
+                </>
+              ) : (
+                <>
+                  <Send size={16} aria-hidden="true" />
+                  <span>Send</span>
+                </>
+              )}
+            </button>
+          </form>
+        </div>
       </Card>
     </div>
   );

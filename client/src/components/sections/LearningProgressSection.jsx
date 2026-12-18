@@ -190,12 +190,9 @@ export function LearningProgressSection({
       {!hasData ? (
         <Card>
           <div className="chat-empty" style={{ padding: '28px 16px' }}>
-            <BarChart3
-              size={34}
-              color="var(--color-primary)"
-              style={{ marginBottom: 12 }}
-              aria-hidden="true"
-            />
+            <div className="chat-empty-icon" aria-hidden="true">
+              <BarChart3 size={26} />
+            </div>
             <h3>No Quiz Progress Recorded Yet</h3>
             <p>
               Complete a quiz in <strong>Practice Quiz</strong> to start tracking

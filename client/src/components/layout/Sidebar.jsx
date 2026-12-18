@@ -4,6 +4,7 @@ import {
   FileUp,
   GraduationCap,
   HelpCircle,
+  Home,
   LayoutDashboard,
   MessageSquareText,
   X,
@@ -18,7 +19,13 @@ const ICON_MAP = {
   'learning-progress': BarChart3,
 };
 
-export function Sidebar({ activeSection, onSelectSection, isOpen, onClose }) {
+export function Sidebar({
+  activeSection,
+  onSelectSection,
+  onReturnHome,
+  isOpen,
+  onClose,
+}) {
   return (
     <>
       <div
@@ -31,15 +38,20 @@ export function Sidebar({ activeSection, onSelectSection, isOpen, onClose }) {
         aria-label="Primary navigation"
       >
         <div className="sidebar-header">
-          <div className="brand">
+          <button
+            type="button"
+            className="brand"
+            onClick={onReturnHome}
+            title="Return to VIDYA BRIDGE Home"
+          >
             <div className="brand-mark" aria-hidden="true">
-              <GraduationCap size={22} />
+              <GraduationCap size={21} />
             </div>
             <div>
               <div className="brand-title">VIDYA BRIDGE</div>
               <div className="brand-tagline">Learn Without Language Barriers.</div>
             </div>
-          </div>
+          </button>
           <button
             type="button"
             className="sidebar-close-btn"
@@ -51,7 +63,7 @@ export function Sidebar({ activeSection, onSelectSection, isOpen, onClose }) {
         </div>
 
         <nav className="sidebar-nav" aria-label="Workspace sections">
-          <div className="sidebar-nav-label">Workspace</div>
+          <div className="sidebar-nav-label">Learning Workspace</div>
           {NAV_ITEMS.map((item) => {
             const Icon = ICON_MAP[item.id] || BookOpen;
             const isActive = activeSection === item.id;
@@ -71,13 +83,27 @@ export function Sidebar({ activeSection, onSelectSection, isOpen, onClose }) {
               </button>
             );
           })}
+
+          {onReturnHome ? (
+            <>
+              <div className="sidebar-divider" />
+              <button
+                type="button"
+                className="nav-item"
+                onClick={onReturnHome}
+              >
+                <Home size={18} aria-hidden="true" />
+                <span>Landing Home</span>
+              </button>
+            </>
+          ) : null}
         </nav>
 
         <div className="sidebar-footer">
           <div className="sidebar-stage-note">
-            <strong>Stage 4 · AI Quiz Active</strong>
-            PDF extraction, Gemini AI Tutor, and PDF-grounded Practice Quizzes are
-            active.
+            <strong>Multilingual AI Workspace</strong>
+            Batched PDF extraction, hybrid retrieval, Gemini tutoring, TTS, and
+            practice quizzes active.
           </div>
         </div>
       </aside>

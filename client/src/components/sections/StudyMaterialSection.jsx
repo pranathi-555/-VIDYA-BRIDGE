@@ -218,6 +218,38 @@ export function StudyMaterialSection({
                 style={{ width: `${progress.percent || 0}%` }}
               />
             </div>
+            <div
+              style={{
+                display: 'flex',
+                gap: 8,
+                flexWrap: 'wrap',
+                marginTop: 4,
+              }}
+            >
+              <Badge
+                variant={
+                  progress.phase === 'extracting' || progress.phase === 'reading'
+                    ? 'info'
+                    : 'success'
+                }
+              >
+                1. Extract Pages
+              </Badge>
+              <Badge
+                variant={
+                  progress.phase === 'chunking'
+                    ? 'info'
+                    : progress.phase === 'indexing'
+                      ? 'success'
+                      : 'neutral'
+                }
+              >
+                2. Chunk Text
+              </Badge>
+              <Badge variant={progress.phase === 'indexing' ? 'info' : 'neutral'}>
+                3. Build Retrieval Index
+              </Badge>
+            </div>
           </div>
         ) : null}
 

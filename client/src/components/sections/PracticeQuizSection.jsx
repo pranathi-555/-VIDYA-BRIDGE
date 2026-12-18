@@ -826,9 +826,26 @@ export function PracticeQuizSection({
       (opt) => opt.key === currentQuestion.correctAnswer
     );
     const isLastQuestion = currentIndex === quizSession.questions.length - 1;
+    const answeredCount = Object.keys(quizSession.submittedAnswers).length;
+    const answeredPct = Math.round(
+      (answeredCount / Math.max(1, quizSession.questions.length)) * 100
+    );
 
     return (
       <Card>
+        <div style={{ marginBottom: 16 }}>
+          <div
+            className="progress-track"
+            style={{ height: 6 }}
+            role="progressbar"
+            aria-label="Quiz completion progress"
+            aria-valuenow={answeredPct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div className="progress-fill" style={{ width: `${answeredPct}%` }} />
+          </div>
+        </div>
         <div className="card-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <Badge variant="info">
@@ -994,12 +1011,9 @@ export function PracticeQuizSection({
       {!studyDocument ? (
         <Card>
           <div className="chat-empty" style={{ padding: '28px 16px' }}>
-            <FileUp
-              size={34}
-              color="var(--color-primary)"
-              style={{ marginBottom: 12 }}
-              aria-hidden="true"
-            />
+            <div className="chat-empty-icon" aria-hidden="true">
+              <FileUp size={26} />
+            </div>
             <h3>Upload a Study PDF to Generate Your Quiz</h3>
             <p>
               VIDYA BRIDGE generates questions strictly from the text extracted from
