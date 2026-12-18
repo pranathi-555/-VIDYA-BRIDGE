@@ -1,0 +1,26 @@
+# Environment variables (never commit real secrets or API keys)
+.env
+.env.*
+!.env.example
+server/.env
+server/.env.*
+!server/.env.example
+client/.env
+client/.env.*
+!client/.env.example
+
+# Dependencies & build outputs
+node_modules/
+client/node_modules/
+server/node_modules/
+dist/
+client/dist/
+build/
+client/build/
+server/build/
+
+# Logs, temporary indexes & OS files
+*.log
+server/tmp-indexes/
+.DS_Store
+Thumbs.db
