@@ -94,37 +94,98 @@ export function AiTutorSection({
   const [ttsNotice, setTtsNotice] = useState('');
   const [voices, setVoices] = useState([]);
   const [serverStatus, setServerStatus] = useState({
-    state: 'checking',
+    state: 'checking', // 'checking' | 'waking' | 'ready' | 'unconfigured' | 'offline'
     geminiConfigured: false,
     model: '',
+    error: '',
+    attempt: 1,
+    maxAttempts: 3,
   });
 
   const inFlightRef = useRef(false);
   const abortControllerRef = useRef(null);
+  const healthInFlightRef = useRef(false);
+  const healthAbortRef = useRef(null);
   const activeUtteranceIdRef = useRef(0);
 
-  useEffect(() => {
-    let active = true;
-    checkServerHealth()
+  const subscribeHealthCheck = (controller, isCancelled = () => false) => {
+    healthInFlightRef.current = true;
+    healthAbortRef.current = controller;
+
+    checkServerHealth({
+      signal: controller.signal,
+      onStatusChange: (progress) => {
+        if (isCancelled() || controller.signal.aborted) return;
+        setServerStatus((prev) => ({
+          ...prev,
+          state: progress.state,
+          attempt: progress.attempt || prev.attempt,
+          maxAttempts: progress.maxAttempts || prev.maxAttempts,
+        }));
+      },
+    })
       .then((health) => {
-        if (!active) return;
+        if (isCancelled() || controller.signal.aborted) return;
         setServerStatus({
           state: health.geminiConfigured ? 'ready' : 'unconfigured',
           geminiConfigured: Boolean(health.geminiConfigured),
           model: health.model || '',
+          error: '',
+          attempt: 1,
+          maxAttempts: 3,
         });
       })
-      .catch(() => {
-        if (!active) return;
+      .catch((error) => {
+        if (isCancelled() || controller.signal.aborted || error?.code === 'REQUEST_CANCELLED') {
+          return;
+        }
         setServerStatus({
           state: 'offline',
           geminiConfigured: false,
           model: '',
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Unable to reach the AI backend server right now. Please try again.',
+          attempt: 1,
+          maxAttempts: 3,
         });
+      })
+      .finally(() => {
+        if (healthAbortRef.current === controller) {
+          healthAbortRef.current = null;
+          healthInFlightRef.current = false;
+        }
       });
+  };
+
+  const handleRetryConnection = () => {
+    if (healthInFlightRef.current) return;
+    setServerStatus((prev) => ({
+      ...prev,
+      state: 'checking',
+      error: '',
+      attempt: 1,
+    }));
+    const controller = new AbortController();
+    subscribeHealthCheck(controller);
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+
+    if (!healthInFlightRef.current) {
+      subscribeHealthCheck(controller, () => cancelled);
+    }
 
     return () => {
-      active = false;
+      cancelled = true;
+      if (healthAbortRef.current === controller) {
+        healthAbortRef.current = null;
+        healthInFlightRef.current = false;
+      }
+      controller.abort();
     };
   }, []);
 
@@ -371,6 +432,9 @@ export function AiTutorSection({
         state: 'ready',
         geminiConfigured: true,
         model: data.model || serverStatus.model,
+        error: '',
+        attempt: 1,
+        maxAttempts: 3,
       });
     } catch (error) {
       if (error?.code === 'REQUEST_CANCELLED') {
@@ -439,7 +503,20 @@ export function AiTutorSection({
     if (serverStatus.state === 'offline') {
       return <Badge variant="danger">Backend Offline</Badge>;
     }
-    return <Badge variant="neutral">Checking Backend...</Badge>;
+    if (serverStatus.state === 'waking') {
+      return (
+        <Badge variant="info">
+          <Loader2 size={13} className="spin-icon" aria-hidden="true" />
+          <span>Waking Up AI Server...</span>
+        </Badge>
+      );
+    }
+    return (
+      <Badge variant="neutral">
+        <Loader2 size={13} className="spin-icon" aria-hidden="true" />
+        <span>Checking Backend...</span>
+      </Badge>
+    );
   };
 
   const activeRetrievalLabel = formatRetrievalMode(documentIndex?.retrievalMode);
@@ -452,14 +529,49 @@ export function AiTutorSection({
         action={statusBadge()}
       />
 
-      {serverStatus.state === 'offline' ? (
-        <div className="notice-banner" role="status">
-          <Info size={18} aria-hidden="true" />
+      {serverStatus.state === 'waking' ? (
+        <div className="notice-banner notice-info" role="status" aria-live="polite">
+          <Loader2 size={18} className="spin-icon" aria-hidden="true" />
           <div>
-            <strong>Backend Server Not Reachable</strong>
-            Start the Express server in <code>server/</code> (port 5000) to enable
-            live Gemini AI responses.
+            <strong>
+              Waking up AI server. This may take a moment.
+            </strong>
+            <span>
+              Checking backend availability (attempt {serverStatus.attempt} of{' '}
+              {serverStatus.maxAttempts}). Hosted Render instances can take up to
+              30–45 seconds to resume from sleep.
+            </span>
           </div>
+        </div>
+      ) : serverStatus.state === 'offline' ? (
+        <div
+          className="notice-banner"
+          style={{
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+          }}
+          role="alert"
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flex: 1 }}>
+            <AlertCircle size={18} aria-hidden="true" />
+            <div>
+              <strong>Backend Server Not Reachable</strong>
+              <span>
+                {serverStatus.error ||
+                  'The AI server did not respond after retries. Ensure the backend server is running or click Retry Connection.'}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            style={{ padding: '6px 12px', fontSize: '0.82rem', flexShrink: 0 }}
+            onClick={handleRetryConnection}
+          >
+            <RotateCcw size={14} aria-hidden="true" />
+            <span>Retry Connection</span>
+          </button>
         </div>
       ) : (
         <div className="notice-banner notice-info" role="status">

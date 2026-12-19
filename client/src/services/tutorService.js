@@ -87,38 +87,159 @@ async function postJsonWithTimeout(
   };
 }
 
+const HEALTH_CHECK_MAX_TIMEOUT_MS = 45000;
+const HEALTH_CHECK_ATTEMPT_TIMEOUT_MS = 15000;
+const HEALTH_CHECK_MAX_ATTEMPTS = 3;
+const HEALTH_CHECK_RETRY_DELAY_MS = 2500;
+const HEALTH_CHECK_SLOW_THRESHOLD_MS = 2000;
+
 /**
  * Check backend server health and Gemini configuration status.
+ * Uses bounded retries within a maximum 45-second window to tolerate Render cold starts.
  */
-export async function checkServerHealth() {
-  const controller = new AbortController();
-  const timerId = setTimeout(() => controller.abort(), 5000);
+export async function checkServerHealth({
+  signal,
+  onStatusChange,
+  totalTimeoutMs = HEALTH_CHECK_MAX_TIMEOUT_MS,
+  attemptTimeoutMs = HEALTH_CHECK_ATTEMPT_TIMEOUT_MS,
+  maxAttempts = HEALTH_CHECK_MAX_ATTEMPTS,
+  retryDelayMs = HEALTH_CHECK_RETRY_DELAY_MS,
+} = {}) {
+  const effectiveBudgetMs = Math.max(
+    1000,
+    Math.min(HEALTH_CHECK_MAX_TIMEOUT_MS, Number(totalTimeoutMs) || HEALTH_CHECK_MAX_TIMEOUT_MS)
+  );
+  const safeMaxAttempts = Math.max(1, Math.min(5, Math.trunc(maxAttempts) || 1));
+  const startTime = performance.now();
+  const deadline = startTime + effectiveBudgetMs;
 
-  let response;
-  try {
-    response = await fetch(`${API_BASE_URL}/api/health`, {
-      signal: controller.signal,
-    });
-  } catch {
-    throw new Error(
-      `Cannot reach the VIDYA BRIDGE backend at ${API_BASE_URL}. Please start the server.`
-    );
-  } finally {
-    clearTimeout(timerId);
+  let attemptsTried = 0;
+  let lastErrorMessage = '';
+
+  for (let attempt = 1; attempt <= safeMaxAttempts; attempt += 1) {
+    if (signal?.aborted) {
+      const cancelErr = new Error('Health check cancelled.');
+      cancelErr.code = 'REQUEST_CANCELLED';
+      throw cancelErr;
+    }
+
+    const remainingMs = Math.floor(deadline - performance.now());
+    if (remainingMs <= 0) {
+      break;
+    }
+
+    attemptsTried = attempt;
+
+    if (attempt > 1 && typeof onStatusChange === 'function') {
+      onStatusChange({
+        state: 'waking',
+        attempt,
+        maxAttempts: safeMaxAttempts,
+      });
+    }
+
+    const perAttemptMs = Math.max(500, Math.min(attemptTimeoutMs, remainingMs));
+    const attemptController = new AbortController();
+    let timedOut = false;
+
+    const onExternalAbort = () => attemptController.abort();
+    if (signal) {
+      if (signal.aborted) {
+        attemptController.abort();
+      } else {
+        signal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+
+    const attemptTimerId = setTimeout(() => {
+      timedOut = true;
+      attemptController.abort();
+    }, perAttemptMs);
+
+    const slowTimerId =
+      attempt === 1 && typeof onStatusChange === 'function'
+        ? setTimeout(() => {
+            if (!signal?.aborted && !attemptController.signal.aborted) {
+              onStatusChange({
+                state: 'waking',
+                attempt: 1,
+                maxAttempts: safeMaxAttempts,
+              });
+            }
+          }, Math.min(HEALTH_CHECK_SLOW_THRESHOLD_MS, Math.max(200, perAttemptMs - 100)))
+        : null;
+
+    let response = null;
+    try {
+      response = await fetch(`${API_BASE_URL}/api/health`, {
+        signal: attemptController.signal,
+      });
+    } catch (error) {
+      if (signal?.aborted) {
+        const cancelErr = new Error('Health check cancelled.');
+        cancelErr.code = 'REQUEST_CANCELLED';
+        throw cancelErr;
+      }
+      lastErrorMessage = timedOut
+        ? `Health check attempt ${attempt} timed out while waiting for the AI server.`
+        : error instanceof Error && error.message
+          ? error.message
+          : `Unable to reach ${API_BASE_URL}.`;
+    } finally {
+      clearTimeout(attemptTimerId);
+      if (slowTimerId !== null) {
+        clearTimeout(slowTimerId);
+      }
+      if (signal) {
+        signal.removeEventListener('abort', onExternalAbort);
+      }
+    }
+
+    if (response) {
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+
+      if (response.ok && payload && typeof payload === 'object') {
+        return payload;
+      }
+
+      lastErrorMessage =
+        payload?.error ||
+        `Server responded with HTTP ${response.status} while waking up.`;
+    }
+
+    if (attempt < safeMaxAttempts) {
+      const remainingBeforeWait = Math.floor(deadline - performance.now());
+      if (remainingBeforeWait <= 250) {
+        break;
+      }
+      if (typeof onStatusChange === 'function') {
+        onStatusChange({
+          state: 'waking',
+          attempt: attempt + 1,
+          maxAttempts: safeMaxAttempts,
+        });
+      }
+      const waitMs = Math.min(retryDelayMs, remainingBeforeWait);
+      await sleepWithAbort(waitMs, signal);
+    }
   }
 
-  let payload = null;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new Error('Backend health endpoint returned an unexpected response.');
-  }
-
-  if (!response.ok) {
-    throw new Error(payload?.error || 'Backend health check failed.');
-  }
-
-  return payload;
+  const elapsedSeconds = Math.max(
+    1,
+    Math.round((performance.now() - startTime) / 1000)
+  );
+  const finalError = new Error(
+    `Cannot reach the VIDYA BRIDGE AI server (${API_BASE_URL}) after ${attemptsTried} ${
+      attemptsTried === 1 ? 'attempt' : 'attempts'
+    } (${elapsedSeconds}s).${lastErrorMessage ? ` (${lastErrorMessage})` : ''} Click Retry Connection or start the local Express server.`
+  );
+  finalError.code = 'BACKEND_UNAVAILABLE';
+  throw finalError;
 }
 
 /**
