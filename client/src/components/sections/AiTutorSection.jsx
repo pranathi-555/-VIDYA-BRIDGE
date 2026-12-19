@@ -22,6 +22,7 @@ import { TUTOR_STARTER_PROMPTS } from '../../data/mockData';
 import { askTutor, checkServerHealth } from '../../services/tutorService';
 import { Badge } from '../ui/Badge';
 import { Card } from '../ui/Card';
+import { MarkdownContent } from '../ui/MarkdownContent';
 import { SectionHeader } from '../ui/SectionHeader';
 
 const LANGUAGES = [
@@ -84,6 +85,7 @@ export function AiTutorSection({
 }) {
   const [isLoading, setIsLoading] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [failedRequest, setFailedRequest] = useState(null);
   const [usePdfContext, setUsePdfContext] = useState(true);
@@ -374,6 +376,9 @@ export function AiTutorSection({
     setFailedRequest(null);
     setElapsedSeconds(0);
     setIsLoading(true);
+    setLiveAnnouncement(
+      `AI response generation started in ${requestPayload.language} at ${requestPayload.level} level.`
+    );
 
     try {
       const data = await askTutor({
@@ -421,6 +426,7 @@ export function AiTutorSection({
         {
           id: `assistant-${Date.now()}`,
           role: 'assistant',
+          language: data.language || requestPayload.language,
           text: data.answer,
           citations: retrievedPages,
           sourceLabel,
@@ -436,10 +442,12 @@ export function AiTutorSection({
         attempt: 1,
         maxAttempts: 3,
       });
+      setLiveAnnouncement('AI response generation completed.');
     } catch (error) {
       if (error?.code === 'REQUEST_CANCELLED') {
         setErrorMessage('Request cancelled. You can retry or ask a new question.');
         setFailedRequest(requestPayload);
+        setLiveAnnouncement('AI response generation cancelled.');
       } else {
         setErrorMessage(
           error instanceof Error
@@ -447,6 +455,7 @@ export function AiTutorSection({
             : 'Unable to get a response from the AI Learning Tutor.'
         );
         setFailedRequest(requestPayload);
+        setLiveAnnouncement('AI response generation failed.');
       }
     } finally {
       inFlightRef.current = false;
@@ -609,7 +618,13 @@ export function AiTutorSection({
                     aria-pressed={language === item.value}
                     disabled={isLoading}
                   >
-                    {item.label}
+                    {item.value === 'Telugu' ? (
+                      <>
+                        <span lang="te">తెలుగు</span> (Telugu)
+                      </>
+                    ) : (
+                      item.label
+                    )}
                   </button>
                 ))}
               </div>
@@ -670,16 +685,27 @@ export function AiTutorSection({
           ) : null}
         </div>
 
-        <div className="chat-window" aria-live="polite" aria-label="Tutor conversation">
+        <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {liveAnnouncement}
+        </div>
+
+        <div className="chat-window" aria-label="Tutor conversation">
           {messages.length === 0 ? (
             <div className="chat-empty">
               <div className="chat-empty-icon" aria-hidden="true">
                 <MessageSquareText size={26} />
               </div>
-              <h3>
-                Ready for {language === 'Telugu' ? 'తెలుగు (Telugu)' : 'English'} ·{' '}
-                {difficulty} Mode
-              </h3>
+              <h2>
+                Ready for{' '}
+                {language === 'Telugu' ? (
+                  <>
+                    <span lang="te">తెలుగు</span> (Telugu)
+                  </>
+                ) : (
+                  'English'
+                )}{' '}
+                · {difficulty} Mode
+              </h2>
               <p>
                 Ask a study question below or choose a starter prompt to query
                 Gemini AI in your chosen language and difficulty level.
@@ -691,6 +717,7 @@ export function AiTutorSection({
                     key={prompt}
                     type="button"
                     className="prompt-chip"
+                    lang={language === 'Telugu' ? 'te' : undefined}
                     onClick={() => onChangeInputText(prompt)}
                     disabled={isLoading}
                   >
@@ -705,6 +732,10 @@ export function AiTutorSection({
               const isActiveTts = ttsState.messageId === msg.id;
               const isSpeaking = isActiveTts && ttsState.status === 'speaking';
               const isPaused = isActiveTts && ttsState.status === 'paused';
+              const responseLang =
+                isAssistant && (msg.language || language) === 'Telugu'
+                  ? 'te'
+                  : undefined;
 
               return (
                 <div key={msg.id} className={`chat-msg-row ${msg.role}`}>
@@ -716,7 +747,13 @@ export function AiTutorSection({
                   </div>
 
                   <div className={`chat-msg ${msg.role}`}>
-                    <div className="chat-bubble">{msg.text}</div>
+                    <div className="chat-bubble" lang={responseLang}>
+                      {isAssistant ? (
+                        <MarkdownContent text={msg.text} />
+                      ) : (
+                        msg.text
+                      )}
+                    </div>
 
                     {isAssistant &&
                     Array.isArray(msg.citations) &&
@@ -803,7 +840,7 @@ export function AiTutorSection({
               <div className="chat-msg assistant">
                 <div className="chat-bubble chat-loading-bubble">
                   <Loader2 size={16} className="spin-icon" aria-hidden="true" />
-                  <span>
+                  <span lang={language === 'Telugu' ? 'te' : undefined}>
                     {language === 'Telugu'
                       ? `తెలుగులో (${difficulty}) సమాధానం సిద్ధమవుతోంది... (${elapsedSeconds}s)`
                       : `Generating ${difficulty} explanation in English... (${elapsedSeconds}s)`}
@@ -869,6 +906,7 @@ export function AiTutorSection({
               id="tutor-question-input"
               type="text"
               className="chat-input"
+              lang={language === 'Telugu' ? 'te' : undefined}
               value={inputText}
               onChange={(event) => onChangeInputText(event.target.value)}
               disabled={isLoading}

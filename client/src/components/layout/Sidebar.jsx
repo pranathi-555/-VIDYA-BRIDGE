@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -10,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { NAV_ITEMS } from '../../data/mockData';
+import { useMobileDrawerA11y } from '../../hooks/useMobileDrawerA11y';
 
 const ICON_MAP = {
   dashboard: LayoutDashboard,
@@ -25,7 +27,18 @@ export function Sidebar({
   onReturnHome,
   isOpen,
   onClose,
+  triggerRef,
 }) {
+  const sidebarRef = useRef(null);
+  const { isMobile } = useMobileDrawerA11y({
+    isOpen,
+    onClose,
+    drawerRef: sidebarRef,
+    triggerRef,
+  });
+
+  const isHiddenMobile = isMobile && !isOpen;
+
   return (
     <>
       <div
@@ -34,8 +47,12 @@ export function Sidebar({
         aria-hidden="true"
       />
       <aside
+        ref={sidebarRef}
+        id="workspace-sidebar"
         className={`sidebar ${isOpen ? 'open' : ''}`}
         aria-label="Primary navigation"
+        aria-hidden={isHiddenMobile ? 'true' : undefined}
+        inert={isHiddenMobile}
       >
         <div className="sidebar-header">
           <button

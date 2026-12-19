@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ArrowRight,
   BarChart3,
@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import heroBg from '../../assets/edtech-hero-bg.jpg';
+import { useMobileDrawerA11y } from '../../hooks/useMobileDrawerA11y';
 
 const GITHUB_URL = 'https://github.com/pranathi-555/-VIDYA-BRIDGE';
 
@@ -112,6 +113,15 @@ export function LandingPage({
   quizzesAttempted = 0,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const mobileToggleRef = useRef(null);
+  const mobileDrawerRef = useRef(null);
+
+  const { isMobile } = useMobileDrawerA11y({
+    isOpen: mobileMenuOpen,
+    onClose: () => setMobileMenuOpen(false),
+    drawerRef: mobileDrawerRef,
+    triggerRef: mobileToggleRef,
+  });
 
   const handleOpenSection = (sectionId = 'dashboard') => {
     setMobileMenuOpen(false);
@@ -120,6 +130,10 @@ export function LandingPage({
 
   return (
     <div className="landing-shell">
+      <a href="#landing-main" className="skip-link">
+        Skip to main content
+      </a>
+
       <div className="landing-ambient-bg" aria-hidden="true">
         <div className="landing-orb landing-orb-blue" />
         <div className="landing-orb landing-orb-violet" />
@@ -189,17 +203,25 @@ export function LandingPage({
           </div>
 
           <button
+            ref={mobileToggleRef}
             type="button"
             className="landing-mobile-toggle"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-expanded={mobileMenuOpen}
+            aria-controls="landing-mobile-drawer"
             aria-label="Toggle landing navigation"
           >
             {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>
 
-        <div className={`landing-mobile-drawer ${mobileMenuOpen ? 'open' : ''}`}>
+        <div
+          ref={mobileDrawerRef}
+          id="landing-mobile-drawer"
+          className={`landing-mobile-drawer ${mobileMenuOpen ? 'open' : ''}`}
+          aria-hidden={isMobile && !mobileMenuOpen ? 'true' : undefined}
+          inert={isMobile && !mobileMenuOpen}
+        >
           <a
             href="#features"
             className="landing-nav-link"
@@ -232,7 +254,7 @@ export function LandingPage({
         </div>
       </header>
 
-      <main>
+      <main id="landing-main" tabIndex={-1}>
         <section className="landing-hero" aria-label="Hero">
           <div className="landing-hero-media" aria-hidden="true">
             <img
@@ -249,7 +271,10 @@ export function LandingPage({
             <div className="landing-hero-copy">
               <div className="landing-pill">
                 <Sparkles size={14} aria-hidden="true" />
-                <span>Multilingual AI Learning Platform · English &amp; తెలుగు</span>
+                <span>
+                  Multilingual AI Learning Platform · English &amp;{' '}
+                  <span lang="te">తెలుగు</span>
+                </span>
               </div>
 
               <h1 className="landing-hero-title">
@@ -286,7 +311,9 @@ export function LandingPage({
               <div className="landing-trust-row">
                 <div className="landing-trust-item">
                   <Languages size={16} aria-hidden="true" />
-                  <span>English &amp; Telugu (తెలుగు)</span>
+                  <span>
+                    English &amp; Telugu (<span lang="te">తెలుగు</span>)
+                  </span>
                 </div>
                 <div className="landing-trust-item">
                   <BookOpenCheck size={16} aria-hidden="true" />
@@ -462,7 +489,8 @@ export function LandingPage({
                     marginBottom: 14,
                   }}
                 >
-                  Study complex engineering &amp; science in English or తెలుగు
+                  Study complex engineering &amp; science in English or{' '}
+                  <span lang="te">తెలుగు</span>
                 </h2>
                 <p style={{ color: 'var(--landing-text-muted)', lineHeight: 1.65 }}>
                   Technical textbooks are predominantly published in English, leaving
@@ -508,7 +536,9 @@ export function LandingPage({
               <div className="landing-showcase-card">
                 <div className="glass-card-head">
                   <span className="glass-card-title">Bilingual Output Example</span>
-                  <span className="glass-card-tag">EN + తెలుగు</span>
+                  <span className="glass-card-tag">
+                    EN + <span lang="te">తెలుగు</span>
+                  </span>
                 </div>
 
                 <div className="landing-lang-sample">
@@ -521,8 +551,13 @@ export function LandingPage({
                 </div>
 
                 <div className="landing-lang-sample">
-                  <div className="landing-lang-label">తెలుగు (Telugu) · Beginner</div>
-                  <p style={{ fontSize: '0.9rem', color: '#e2e8f0', lineHeight: 1.65 }}>
+                  <div className="landing-lang-label">
+                    <span lang="te">తెలుగు</span> (Telugu) · Beginner
+                  </div>
+                  <p
+                    lang="te"
+                    style={{ fontSize: '0.9rem', color: '#e2e8f0', lineHeight: 1.65 }}
+                  >
                     ఓమ్స్ లా (Ohm&apos;s Law) ప్రకారం, స్థిర ఉష్ణోగ్రత వద్ద ఒక వాహకంలో ప్రవహించే
                     విద్యుత్ ప్రవాహం (Current) ఆ వలయంలోని వోల్టేజ్ (Voltage) కు
                     అనులోమానుపాతంలో ఉంటుంది: V = I × R.

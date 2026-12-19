@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Award,
@@ -35,6 +36,110 @@ export function LearningProgressSection({
   onNavigate,
 }) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const resetButtonRef = useRef(null);
+  const dialogRef = useRef(null);
+  const cancelButtonRef = useRef(null);
+  const wasConfirmOpenRef = useRef(false);
+
+  useEffect(() => {
+    const rootEl =
+      typeof document !== 'undefined' ? document.getElementById('root') : null;
+
+    if (confirmReset) {
+      wasConfirmOpenRef.current = true;
+      const hadInert = rootEl?.hasAttribute('inert') ?? false;
+      const prevAriaHidden = rootEl?.getAttribute('aria-hidden') ?? null;
+
+      if (rootEl) {
+        rootEl.setAttribute('inert', '');
+        rootEl.setAttribute('aria-hidden', 'true');
+      }
+
+      const focusFrameId = requestAnimationFrame(() => {
+        if (cancelButtonRef.current && typeof cancelButtonRef.current.focus === 'function') {
+          cancelButtonRef.current.focus();
+        } else {
+          dialogRef.current?.querySelector('button:not([disabled])')?.focus();
+        }
+      });
+
+      const handleKeyDown = (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          setConfirmReset(false);
+          return;
+        }
+
+        if (event.key !== 'Tab') return;
+
+        const dialogEl = dialogRef.current;
+        if (!dialogEl) return;
+
+        const focusables = Array.from(
+          dialogEl.querySelectorAll(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (focusables.length === 0) {
+          event.preventDefault();
+          return;
+        }
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+
+        if (event.shiftKey) {
+          if (
+            document.activeElement === first ||
+            !dialogEl.contains(document.activeElement)
+          ) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (
+          document.activeElement === last ||
+          !dialogEl.contains(document.activeElement)
+        ) {
+          event.preventDefault();
+          first.focus();
+        }
+      };
+
+      document.addEventListener('keydown', handleKeyDown);
+      return () => {
+        cancelAnimationFrame(focusFrameId);
+        document.removeEventListener('keydown', handleKeyDown);
+        if (rootEl) {
+          if (!hadInert) {
+            rootEl.removeAttribute('inert');
+          }
+          if (prevAriaHidden === null) {
+            rootEl.removeAttribute('aria-hidden');
+          } else {
+            rootEl.setAttribute('aria-hidden', prevAriaHidden);
+          }
+        }
+      };
+    }
+
+    if (wasConfirmOpenRef.current) {
+      wasConfirmOpenRef.current = false;
+      const restoreFrameId = requestAnimationFrame(() => {
+        if (
+          resetButtonRef.current &&
+          typeof document !== 'undefined' &&
+          document.body.contains(resetButtonRef.current)
+        ) {
+          resetButtonRef.current.focus();
+        } else if (typeof document !== 'undefined') {
+          document.getElementById('workspace-main')?.focus();
+        }
+      });
+      return () => cancelAnimationFrame(restoreFrameId);
+    }
+
+    return undefined;
+  }, [confirmReset]);
 
   const {
     quizzesAttempted,
@@ -67,11 +172,14 @@ export function LearningProgressSection({
             <Badge variant={hasData ? 'success' : 'neutral'}>
               {hasData ? 'Saved Locally' : 'No Quizzes Yet'}
             </Badge>
-            {hasData && !confirmReset ? (
+            {hasData ? (
               <button
+                ref={resetButtonRef}
                 type="button"
                 className="btn btn-secondary"
                 onClick={() => setConfirmReset(true)}
+                aria-haspopup="dialog"
+                aria-expanded={confirmReset}
               >
                 <Trash2 size={15} aria-hidden="true" />
                 <span>Reset Progress</span>
@@ -81,51 +189,61 @@ export function LearningProgressSection({
         }
       />
 
-      {confirmReset ? (
-        <div
-          className="notice-banner"
-          style={{
-            borderColor: 'var(--color-danger-border)',
-            backgroundColor: 'var(--color-danger-soft)',
-            color: 'var(--color-danger)',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-          }}
-          role="alertdialog"
-          aria-label="Confirm reset learning progress"
-        >
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-            <AlertTriangle size={18} aria-hidden="true" />
-            <div>
-              <strong>Reset All Learning Progress?</strong>
-              <span>
-                This will permanently clear your {quizzesAttempted} completed quiz{' '}
-                {quizzesAttempted === 1 ? 'record' : 'records'}, score chart, and
-                weak-topic tracking from this browser.
-              </span>
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={{ padding: '6px 12px', fontSize: '0.84rem' }}
-              onClick={() => setConfirmReset(false)}
+      {confirmReset && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              className="modal-backdrop"
+              onClick={(event) => {
+                if (event.target === event.currentTarget) {
+                  setConfirmReset(false);
+                }
+              }}
             >
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger"
-              style={{ padding: '6px 12px', fontSize: '0.84rem' }}
-              onClick={handleConfirmReset}
-            >
-              Confirm Reset
-            </button>
-          </div>
-        </div>
-      ) : null}
+              <div
+                ref={dialogRef}
+                className="modal-dialog"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="reset-progress-dialog-title"
+                aria-describedby="reset-progress-dialog-desc"
+              >
+                <div className="modal-dialog-header">
+                  <span className="modal-dialog-icon" aria-hidden="true">
+                    <AlertTriangle size={20} />
+                  </span>
+                  <div>
+                    <h2 id="reset-progress-dialog-title" className="modal-dialog-title">
+                      Reset All Learning Progress?
+                    </h2>
+                    <p id="reset-progress-dialog-desc" className="modal-dialog-desc">
+                      This will permanently clear your {quizzesAttempted} completed
+                      quiz {quizzesAttempted === 1 ? 'record' : 'records'}, score
+                      chart, and weak-topic tracking from this browser.
+                    </p>
+                  </div>
+                </div>
+                <div className="modal-dialog-actions">
+                  <button
+                    ref={cancelButtonRef}
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setConfirmReset(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={handleConfirmReset}
+                  >
+                    Confirm Reset
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body
+          )
+        : null}
 
       <div className="grid-stats">
         <Card padded={false} className="stat-card">
@@ -193,7 +311,7 @@ export function LearningProgressSection({
             <div className="chat-empty-icon" aria-hidden="true">
               <BarChart3 size={26} />
             </div>
-            <h3>No Quiz Progress Recorded Yet</h3>
+            <h2>No Quiz Progress Recorded Yet</h2>
             <p>
               Complete a quiz in <strong>Practice Quiz</strong> to start tracking
               your real quiz scores, progress chart, weak topics, and revision

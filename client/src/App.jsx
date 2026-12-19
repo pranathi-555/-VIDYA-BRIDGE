@@ -46,6 +46,7 @@ export default function App() {
   );
 
   const processingAbortRef = useRef(null);
+  const menuToggleRef = useRef(null);
   const progressSummary = computeProgressSummary(learningProgress);
 
   const activeNavItem =
@@ -309,24 +310,33 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <a href="#workspace-main" className="skip-link">
+        Skip to main content
+      </a>
+
       <Sidebar
         activeSection={activeSection}
         onSelectSection={setActiveSection}
         onReturnHome={handleReturnHome}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        triggerRef={menuToggleRef}
       />
 
       <div className="main-wrapper">
         <TopNav
           sectionTitle={activeNavItem.label}
           tutorLanguage={tutorLanguage}
+          isSidebarOpen={sidebarOpen}
+          menuToggleRef={menuToggleRef}
           onOpenSidebar={() => setSidebarOpen(true)}
           onOpenTutor={() => setActiveSection('ai-tutor')}
           onReturnHome={handleReturnHome}
         />
 
-        <main className="main-content">{renderSection()}</main>
+        <main id="workspace-main" tabIndex={-1} className="main-content">
+          {renderSection()}
+        </main>
       </div>
     </div>
   );

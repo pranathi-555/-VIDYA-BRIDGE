@@ -80,6 +80,7 @@ export function PracticeQuizSection({
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationProgress, setGenerationProgress] = useState(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [lastAttemptParams, setLastAttemptParams] = useState(null);
   const [isCustomCount, setIsCustomCount] = useState(
@@ -89,6 +90,7 @@ export function PracticeQuizSection({
 
   const inFlightRef = useRef(false);
   const abortControllerRef = useRef(null);
+  const optionRefs = useRef({});
 
   useEffect(() => {
     if (!isGenerating) return undefined;
@@ -173,6 +175,11 @@ export function PracticeQuizSection({
       currentLevel: targetDifficulty === 'Mixed' ? 'Beginner' : targetDifficulty,
     });
     setIsGenerating(true);
+    setLiveAnnouncement(
+      `Quiz generation started for ${targetCount} ${
+        targetCount === 1 ? 'question' : 'questions'
+      }.`
+    );
 
     try {
       const data = await generateQuiz({
@@ -205,15 +212,22 @@ export function PracticeQuizSection({
         submittedAnswers: {},
         showSummary: false,
       });
+      setLiveAnnouncement(
+        `Quiz generation completed. ${data.questions.length} ${
+          data.questions.length === 1 ? 'question' : 'questions'
+        } ready.`
+      );
     } catch (error) {
       if (error?.code === 'REQUEST_CANCELLED') {
         setErrorMessage('Quiz generation was cancelled. You can try again anytime.');
+        setLiveAnnouncement('Quiz generation cancelled.');
       } else {
         setErrorMessage(
           error instanceof Error
             ? error.message
             : 'Unable to generate quiz questions from the uploaded PDF.'
         );
+        setLiveAnnouncement('Quiz generation failed.');
       }
     } finally {
       inFlightRef.current = false;
@@ -264,6 +278,14 @@ export function PracticeQuizSection({
     if (!quizSession) return;
     if (quizSession.submittedAnswers[questionId]) return;
 
+    const currentQ = quizSession.questions.find((q) => q.id === questionId);
+    const chosenOpt = currentQ?.options?.find((o) => o.key === optionKey);
+    setLiveAnnouncement(
+      chosenOpt
+        ? `Selected option ${chosenOpt.key}: ${chosenOpt.text}`
+        : `Selected option ${optionKey}`
+    );
+
     onQuizSessionChange({
       ...quizSession,
       selectedAnswers: {
@@ -273,11 +295,50 @@ export function PracticeQuizSection({
     });
   };
 
+  const handleOptionKeyDown = (event, optionIndex, question) => {
+    if (!question?.options?.length) return;
+    if (quizSession?.submittedAnswers?.[question.id]) return;
+
+    const totalOptions = question.options.length;
+    let nextIndex = null;
+
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+      nextIndex = (optionIndex + 1) % totalOptions;
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+      nextIndex = (optionIndex - 1 + totalOptions) % totalOptions;
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = totalOptions - 1;
+    }
+
+    if (nextIndex === null) return;
+
+    event.preventDefault();
+    const nextOption = question.options[nextIndex];
+    handleSelectOption(question.id, nextOption.key);
+    optionRefs.current[nextOption.key]?.focus();
+  };
+
   const handleSubmitCurrentAnswer = () => {
     if (!quizSession) return;
     const currentQ = quizSession.questions[quizSession.currentIndex];
     const selectedKey = quizSession.selectedAnswers[currentQ.id];
     if (!selectedKey || quizSession.submittedAnswers[currentQ.id]) return;
+
+    const isAnswerCorrect = selectedKey === currentQ.correctAnswer;
+    const correctOpt = currentQ.options?.find(
+      (o) => o.key === currentQ.correctAnswer
+    );
+    const correctLabel =
+      correctOpt && correctOpt.text !== currentQ.correctAnswer
+        ? `${currentQ.correctAnswer} — ${correctOpt.text}`
+        : currentQ.correctAnswer;
+    setLiveAnnouncement(
+      isAnswerCorrect
+        ? `Correct answer! ${correctLabel}.`
+        : `Incorrect answer. You selected ${selectedKey}. Correct answer is ${correctLabel}.`
+    );
 
     const nextSubmitted = {
       ...quizSession.submittedAnswers,
@@ -363,7 +424,13 @@ export function PracticeQuizSection({
                     aria-pressed={language === item.value}
                     disabled={isGenerating}
                   >
-                    {item.label}
+                    {item.value === 'Telugu' ? (
+                      <>
+                        <span lang="te">తెలుగు</span> (Telugu)
+                      </>
+                    ) : (
+                      item.label
+                    )}
                   </button>
                 ))}
               </div>
@@ -533,8 +600,12 @@ export function PracticeQuizSection({
           </button>
         </div>
 
+        <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {liveAnnouncement}
+        </div>
+
         {isGenerating && generationProgress ? (
-          <div className="upload-progress-box" role="status" aria-live="polite">
+          <div className="upload-progress-box">
             <div className="upload-progress-header">
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
                 <Loader2 size={15} className="spin-icon" aria-hidden="true" />
@@ -608,6 +679,9 @@ export function PracticeQuizSection({
 
   const renderQuizBody = () => {
     if (!quizSession || isGenerating) return null;
+
+    const sessionLangAttr =
+      quizSession.language === 'Telugu' ? 'te' : undefined;
 
     if (quizSession.showSummary) {
       const total = quizSession.questions.length;
@@ -718,7 +792,7 @@ export function PracticeQuizSection({
               <Info size={18} aria-hidden="true" />
               <div>
                 <strong>Performance Feedback</strong>
-                <span>{performanceMessage}</span>
+                <span lang={sessionLangAttr}>{performanceMessage}</span>
               </div>
             </div>
 
@@ -789,23 +863,36 @@ export function PracticeQuizSection({
                         </Badge>
                       </div>
                     </div>
-                    <p className="quiz-review-question">{q.question}</p>
+                    <p className="quiz-review-question" lang={sessionLangAttr}>
+                      {q.question}
+                    </p>
                     <p className="quiz-review-detail">
                       <strong>Your answer:</strong> {chosenKey}
-                      {chosenOption && chosenOption.text !== chosenKey
-                        ? ` — ${chosenOption.text}`
-                        : ''}
+                      {chosenOption && chosenOption.text !== chosenKey ? (
+                        <>
+                          {' '}
+                          — <span lang={sessionLangAttr}>{chosenOption.text}</span>
+                        </>
+                      ) : (
+                        ''
+                      )}
                     </p>
                     {!isRight ? (
                       <p className="quiz-review-detail">
                         <strong>Correct answer:</strong> {q.correctAnswer}
-                        {correctOption && correctOption.text !== q.correctAnswer
-                          ? ` — ${correctOption.text}`
-                          : ''}
+                        {correctOption && correctOption.text !== q.correctAnswer ? (
+                          <>
+                            {' '}
+                            — <span lang={sessionLangAttr}>{correctOption.text}</span>
+                          </>
+                        ) : (
+                          ''
+                        )}
                       </p>
                     ) : null}
                     <p className="quiz-review-detail">
-                      <strong>Explanation:</strong> {q.explanation}
+                      <strong>Explanation:</strong>{' '}
+                      <span lang={sessionLangAttr}>{q.explanation}</span>
                     </p>
                   </article>
                 );
@@ -866,7 +953,10 @@ export function PracticeQuizSection({
           </Badge>
         </div>
 
-        <h2 style={{ fontSize: '1.15rem', lineHeight: 1.45 }}>
+        <h2
+          style={{ fontSize: '1.15rem', lineHeight: 1.45 }}
+          lang={sessionLangAttr}
+        >
           {currentQuestion.question}
         </h2>
 
@@ -875,43 +965,77 @@ export function PracticeQuizSection({
           role="radiogroup"
           aria-label={`Options for question ${currentIndex + 1}`}
         >
-          {currentQuestion.options.map((option) => {
-            const isSelected = selectedKey === option.key;
-            let stateClass = '';
-            if (isSubmitted) {
-              if (option.key === currentQuestion.correctAnswer) {
-                stateClass = 'correct';
-              } else if (option.key === submittedKey) {
-                stateClass = 'incorrect';
-              }
-            } else if (isSelected) {
-              stateClass = 'selected';
-            }
-
-            const keyBadge =
-              option.key === 'True'
-                ? 'T'
-                : option.key === 'False'
-                  ? 'F'
-                  : option.key;
-
-            return (
-              <button
-                key={option.key}
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                disabled={isSubmitted}
-                className={`quiz-option ${stateClass}`}
-                onClick={() => handleSelectOption(currentQuestion.id, option.key)}
-              >
-                <span className="quiz-option-key" aria-hidden="true">
-                  {keyBadge}
-                </span>
-                <span>{option.text}</span>
-              </button>
+          {(() => {
+            const selectedIdx = currentQuestion.options.findIndex(
+              (o) => o.key === selectedKey
             );
-          })}
+            const activeTabIndex = selectedIdx >= 0 ? selectedIdx : 0;
+
+            return currentQuestion.options.map((option, optionIndex) => {
+              const isSelected = selectedKey === option.key;
+              const isCorrectOption = option.key === currentQuestion.correctAnswer;
+              const isUserWrongChoice =
+                isSubmitted && option.key === submittedKey && !isCorrectOption;
+              let stateClass = '';
+              let srStateLabel = '';
+
+              if (isSubmitted) {
+                if (isCorrectOption) {
+                  stateClass = 'correct';
+                  srStateLabel =
+                    option.key === submittedKey
+                      ? ' (Your selected answer, Correct)'
+                      : ' (Correct answer)';
+                } else if (isUserWrongChoice) {
+                  stateClass = 'incorrect';
+                  srStateLabel = ' (Your selected answer, Incorrect)';
+                }
+              } else if (isSelected) {
+                stateClass = 'selected';
+                srStateLabel = ' (Selected)';
+              }
+
+              const keyBadge =
+                option.key === 'True'
+                  ? 'T'
+                  : option.key === 'False'
+                    ? 'F'
+                    : option.key;
+
+              return (
+                <button
+                  key={option.key}
+                  ref={(el) => {
+                    if (el) {
+                      optionRefs.current[option.key] = el;
+                    } else {
+                      delete optionRefs.current[option.key];
+                    }
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  tabIndex={
+                    isSubmitted ? undefined : optionIndex === activeTabIndex ? 0 : -1
+                  }
+                  disabled={isSubmitted}
+                  className={`quiz-option ${stateClass}`}
+                  onClick={() => handleSelectOption(currentQuestion.id, option.key)}
+                  onKeyDown={(event) =>
+                    handleOptionKeyDown(event, optionIndex, currentQuestion)
+                  }
+                >
+                  <span className="quiz-option-key" aria-hidden="true">
+                    {keyBadge}
+                  </span>
+                  <span lang={sessionLangAttr}>{option.text}</span>
+                  {srStateLabel ? (
+                    <span className="sr-only">{srStateLabel}</span>
+                  ) : null}
+                </button>
+              );
+            });
+          })()}
         </div>
 
         {isSubmitted ? (
@@ -935,12 +1059,18 @@ export function PracticeQuizSection({
             </div>
             <p className="quiz-feedback-line">
               <strong>Correct Answer:</strong> {currentQuestion.correctAnswer}
-              {correctOption && correctOption.text !== currentQuestion.correctAnswer
-                ? ` — ${correctOption.text}`
-                : ''}
+              {correctOption && correctOption.text !== currentQuestion.correctAnswer ? (
+                <>
+                  {' '}
+                  — <span lang={sessionLangAttr}>{correctOption.text}</span>
+                </>
+              ) : (
+                ''
+              )}
             </p>
             <p className="quiz-feedback-line">
-              <strong>Explanation:</strong> {currentQuestion.explanation}
+              <strong>Explanation:</strong>{' '}
+              <span lang={sessionLangAttr}>{currentQuestion.explanation}</span>
             </p>
             <p className="quiz-feedback-line">
               <strong>Source:</strong>{' '}
@@ -1014,7 +1144,7 @@ export function PracticeQuizSection({
             <div className="chat-empty-icon" aria-hidden="true">
               <FileUp size={26} />
             </div>
-            <h3>Upload a Study PDF to Generate Your Quiz</h3>
+            <h2>Upload a Study PDF to Generate Your Quiz</h2>
             <p>
               VIDYA BRIDGE generates questions strictly from the text extracted from
               your uploaded PDF—never unrelated or hardcoded questions.

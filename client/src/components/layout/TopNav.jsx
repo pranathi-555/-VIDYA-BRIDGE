@@ -4,6 +4,8 @@ import { Badge } from '../ui/Badge';
 export function TopNav({
   sectionTitle,
   tutorLanguage,
+  isSidebarOpen = false,
+  menuToggleRef,
   onOpenSidebar,
   onOpenTutor,
   onReturnHome,
@@ -12,9 +14,12 @@ export function TopNav({
     <header className="topbar">
       <div className="topbar-left">
         <button
+          ref={menuToggleRef}
           type="button"
           className="menu-toggle-btn"
           onClick={onOpenSidebar}
+          aria-expanded={isSidebarOpen}
+          aria-controls="workspace-sidebar"
           aria-label="Open navigation menu"
         >
           <Menu size={20} />

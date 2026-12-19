@@ -66,13 +66,6 @@ export function StudyMaterialSection({
     setIsDragging(false);
   };
 
-  const handleDropzoneKeyDown = (event) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      triggerFilePicker();
-    }
-  };
-
   const statusBadge = () => {
     if (isProcessing) {
       return (
@@ -134,18 +127,12 @@ export function StudyMaterialSection({
         />
 
         <div
-          role="button"
-          tabIndex={isProcessing ? -1 : 0}
-          aria-disabled={isProcessing}
           className={`dropzone ${isDragging ? 'dragging' : ''} ${
             isProcessing ? 'disabled' : ''
           }`}
-          onClick={triggerFilePicker}
-          onKeyDown={handleDropzoneKeyDown}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          aria-label="PDF upload dropzone. Press Enter or Space to select a PDF file, or drag and drop a PDF here."
         >
           <div className="dropzone-icon" aria-hidden="true">
             {isProcessing ? (
@@ -168,17 +155,14 @@ export function StudyMaterialSection({
           <p>
             {isProcessing && progress?.message
               ? progress.message
-              : 'Supports small notes and 1,000+ page unencrypted text PDFs. Click anywhere in this area or use the button below.'}
+              : 'Supports small notes and 1,000+ page unencrypted text PDFs. Drag and drop a PDF here or use the button below.'}
           </p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
             <button
               type="button"
               className="btn btn-primary"
               disabled={isProcessing}
-              onClick={(event) => {
-                event.stopPropagation();
-                triggerFilePicker();
-              }}
+              onClick={triggerFilePicker}
             >
               <FileUp size={16} aria-hidden="true" />
               <span>{studyDocument ? 'Select Another PDF' : 'Browse PDF File'}</span>
@@ -187,10 +171,7 @@ export function StudyMaterialSection({
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onCancelProcessing();
-                }}
+                onClick={onCancelProcessing}
               >
                 <XCircle size={16} aria-hidden="true" />
                 <span>Cancel</span>
